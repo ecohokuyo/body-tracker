@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="体組成記録" />
+  <title>体組成シンプル記録</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ベースフォントとiPhone Safari向けタッチ最適化 */
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+      padding-top: var(--safe-top);
+      padding-bottom: calc(76px + var(--safe-bottom));
+    }
+
+    /* スワイプルーラー（目盛りトラック）のスタイル */
+    .ruler-track {
+      position: relative;
+      height: 52px;
+      background: linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%);
+      border-radius: 14px;
+      overflow: hidden;
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: ew-resize;
+      box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.06);
+    }
+
+    /* ルーラーの目盛りパターン（JSでoffsetを動的にスライド） */
+    .ruler-ticks {
+      position: absolute;
+      top: 0;
+      left: -120px;
+      right: -120px;
+      bottom: 0;
+      background-image:
+        repeating-linear-gradient(
+          90deg,
+          rgba(71, 85, 105, 0.55) 0px,
+          rgba(71, 85, 105, 0.55) 2px,
+          transparent 2px,
+          transparent 60px
+        ),
+        repeating-linear-gradient(
+          90deg,
+          rgba(100, 116, 139, 0.3) 0px,
+          rgba(100, 116, 139, 0.3) 1.5px,
+          transparent 1.5px,
+          transparent 12px
+        );
+      background-size: 60px 24px, 12px 14px;
+      background-position: 0 bottom, 0 bottom;
+      background-repeat: repeat-x;
+      pointer-events: none;
+    }
+
+    /* ルーラー中央のインジケーター針 */
+    .ruler-needle {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 50%;
+      width: 3px;
+      transform: translateX(-50%);
+      background-color: #059669;
+      border-radius: 999px;
+      box-shadow: 0 0 8px rgba(5, 150, 105, 0.45);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* 左右のフェードマスク */
+    .ruler-fade {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        90deg,
+        rgba(241, 245, 249, 0.9) 0%,
+        rgba(241, 245, 249, 0) 22%,
+        rgba(241, 245, 249, 0) 78%,
+        rgba(241, 245, 249, 0.9) 100%
+      );
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* ボトムナビゲーションバー */
+    .bottom-nav {
+      padding-bottom: var(--safe-bottom);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    /* 数字の等幅表示 */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* トーストアニメーション */
+    @keyframes slideDownFade {
+      0% { opacity: 0; transform: translate(-50%, -16px); }
+      15% { opacity: 1; transform: translate(-50%, 0); }
+      85% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -12px); }
+    }
+    .toast-animate {
+      animation: slideDownFade 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-100 selection:text-emerald-900">
+
+  <!-- トースト通知（alert不使用） -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none w-11/12 max-w-sm"></div>
+
+  <!-- ヘッダー -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 py-3">
+    <div class="max-w-lg mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-slate-900 leading-tight">体組成シンプル記録</h1>
+          <p id="header-subtitle" class="text-[11px] text-slate-500 font-medium">前回値からスワイプで簡単入力</p>
+        </div>
+      </div>
+      <div id="last-record-badge" class="text-right">
+        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
+          初回ベース値セット済
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ領域 -->
+  <main class="max-w-lg mx-auto px-4 pt-4">
+
+    <!-- ==========================================
+         タブ1：記録画面（スワイプ入力）
+    =========================================== -->
+    <section id="tab-record" class="space-y-3.5 pb-6">
+
+      <!-- 日付・タイミング設定カード -->
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/70 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <label for="record-date" class="text-xs font-bold text-slate-500 flex items-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            測定日
+          </label>
+          <input type="date" id="record-date" class="text-sm font-bold text-slate-800 bg-slate-100 px-3 py-1.5 rounded-xl border border-transparent focus:border-emerald-500 focus:bg-white outline-none transition" />
+        </div>
+
+        <!-- 測定タイミング選択チップ -->
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+          <span class="text-xs font-bold text-slate-500">タイミング</span>
+          <div class="flex gap-1.5" id="timing-chips">
+            <button type="button" data-timing="朝イチ" class="timing-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-emerald-600 text-white shadow-sm">
+              朝イチ
+            </button>
+            <button type="button" data-timing="夕食前" class="timing-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-slate-100 text-slate-600 hover:bg-slate-200">
+              夕食前
+            </button>
+            <button type="button" data-timing="その他" class="timing-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-slate-100 text-slate-600 hover:bg-slate-200">
+              その他
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5項目のスワイプ調整カードコンテナ（JSで動的生成） -->
+      <div id="metric-cards-container" class="space-y-3"></div>
+
+      <!-- 一言メモ入力（任意） -->
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/70">
+        <label for="record-memo" class="block text-xs font-bold text-slate-500 mb-1.5">一言メモ（任意）</label>
+        <input type="text" id="record-memo" placeholder="例：スクワット実施、カルニチン開始、よく眠れた" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:bg-white transition" />
+      </div>
+
+      <!-- 記録保存ボタン -->
+      <div class="pt-1">
+        <button type="button" id="save-record-btn" class="w-full py-4 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-base shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          この内容で記録する
+        </button>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         タブ2：推移グラフ画面
+    =========================================== -->
+    <section id="tab-chart" class="hidden space-y-4 pb-6">
+
+      <!-- 期間フィルター & 項目切替 -->
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/70 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-500">表示期間</span>
+          <div class="inline-flex bg-slate-100 p-1 rounded-xl" id="period-selector">
+            <button type="button" data-period="7" class="period-btn px-3 py-1 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition">7件</button>
+            <button type="button" data-period="30" class="period-btn px-3 py-1 rounded-lg text-xs font-bold text-slate-500 transition">30件</button>
+            <button type="button" data-period="all" class="period-btn px-3 py-1 rounded-lg text-xs font-bold text-slate-500 transition">すべて</button>
+          </div>
+        </div>
+
+        <!-- 項目タブ -->
+        <div class="grid grid-cols-3 gap-1.5 pt-1" id="chart-metric-selector">
+          <button type="button" data-metric="weight" class="chart-metric-btn py-2 px-2 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow-sm transition">体重</button>
+          <button type="button" data-metric="bodyFat" class="chart-metric-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 transition">体脂肪率</button>
+          <button type="button" data-metric="muscle" class="chart-metric-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 transition">筋肉量</button>
+          <button type="button" data-metric="visceral" class="chart-metric-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 transition">内臓脂肪</button>
+          <button type="button" data-metric="bmr" class="chart-metric-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 transition">基礎代謝</button>
+          <button type="button" data-metric="summary" class="chart-metric-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 transition">全項目一覧</button>
+        </div>
+      </div>
+
+      <!-- メイングラフカード -->
+      <div id="single-chart-card" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70">
+        <div class="flex items-baseline justify-between mb-3">
+          <div>
+            <h2 id="chart-title" class="text-base font-bold text-slate-900">体重の推移</h2>
+            <p id="chart-subtitle" class="text-xs text-slate-400">最新値と変化のトレンド</p>
+          </div>
+          <div class="text-right">
+            <span id="chart-latest-val" class="text-2xl font-extrabold text-emerald-600 tabular-nums">--</span>
+            <span id="chart-latest-unit" class="text-xs font-bold text-slate-500 ml-0.5">kg</span>
+          </div>
+        </div>
+
+        <!-- SVG折れ線グラフ描画エリア -->
+        <div id="svg-chart-wrapper" class="w-full h-56 bg-slate-50/70 rounded-xl border border-slate-100 flex items-center justify-center overflow-hidden relative">
+          <!-- JSでSVGを挿入 -->
+        </div>
+
+        <!-- 最小・平均・最大サマリー -->
+        <div class="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-100 text-center">
+          <div class="bg-slate-50 rounded-xl py-2 px-1">
+            <div class="text-[11px] font-medium text-slate-400">最小</div>
+            <div id="stat-min" class="text-sm font-bold text-slate-800 tabular-nums mt-0.5">--</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl py-2 px-1">
+            <div class="text-[11px] font-medium text-slate-400">平均</div>
+            <div id="stat-avg" class="text-sm font-bold text-slate-800 tabular-nums mt-0.5">--</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl py-2 px-1">
+            <div class="text-[11px] font-medium text-slate-400">最大</div>
+            <div id="stat-max" class="text-sm font-bold text-slate-800 tabular-nums mt-0.5">--</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 全項目ミニグラフ一覧（summary選択時に表示） -->
+      <div id="all-charts-container" class="hidden space-y-3"></div>
+
+    </section>
+
+    <!-- ==========================================
+         タブ3：履歴・データ管理画面
+    =========================================== -->
+    <section id="tab-history" class="hidden space-y-4 pb-6">
+
+      <!-- iPhoneホーム画面追加ガイド -->
+      <div class="bg-emerald-50/90 border border-emerald-200/80 rounded-2xl p-3.5 text-xs text-emerald-950 space-y-1.5">
+        <div class="font-bold flex items-center gap-1.5 text-emerald-800">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          iPhoneでアプリのように使う方法
+        </div>
+        <p class="leading-relaxed text-emerald-900/90">
+          Safariの下部にある<strong>共有ボタン（四角から上矢印）</strong>をタップし、<strong>「ホーム画面に追加」</strong>を選ぶと、広告なしの専用アイコンから全画面で起動できます。データはすべてこのiPhone内に自動保存されます。
+        </p>
+      </div>
+
+      <!-- CSVバックアップ・復元カード -->
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/70 space-y-2.5">
+        <h2 class="text-xs font-bold text-slate-500">データ管理（バックアップ）</h2>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" id="export-csv-btn" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            CSV書き出し
+          </button>
+          <label for="import-csv-input" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            CSV読み込み
+            <input type="file" id="import-csv-input" accept=".csv,text/csv" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 履歴リスト -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-sm font-bold text-slate-800">記録履歴（新しい順）</h2>
+          <span id="history-count" class="text-xs font-semibold text-slate-400">0件</span>
+        </div>
+        <div id="history-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 削除確認モーダル（confirm()の代わりに使用） -->
+  <div id="delete-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs px-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl space-y-4">
+      <h3 class="text-base font-bold text-slate-900">この記録を削除しますか？</h3>
+      <p id="delete-modal-desc" class="text-xs text-slate-500 leading-relaxed">削除したデータは元に戻せません。</p>
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button type="button" id="cancel-delete-btn" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">キャンセル</button>
+        <button type="button" id="confirm-delete-btn" class="py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">削除する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ボトムナビゲーションバー（3タブ） -->
+  <nav class="bottom-nav fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200/90">
+    <div class="max-w-lg mx-auto grid grid-cols-3 h-16">
+      <button type="button" data-tab="record" class="nav-btn flex flex-col items-center justify-center gap-1 text-emerald-600 font-bold transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        <span class="text-[11px]">記録する</span>
+      </button>
+      <button type="button" data-tab="chart" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400 font-medium transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span class="text-[11px]">グラフ</span>
+      </button>
+      <button type="button" data-tab="history" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400 font-medium transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        <span class="text-[11px]">履歴・管理</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    /**
+     * 体組成シンプル記録 アプリケーションロジック
+     * - 5項目のスワイプ調整・保存・グラフ描画・CSV入出力をすべて単一ファイルで完結
+     */
+
+    // ストレージキー
+    const STORAGE_KEY = 'body_comp_simple_records_v1';
+
+    // 5つの管理項目の定義（初期値は最新の測定値ベース）
+    const METRICS = [
+      {
+        key: 'weight',
+        label: '体重',
+        unit: 'kg',
+        step: 0.1,
+        decimals: 1,
+        min: 30.0,
+        max: 150.0,
+        defaultValue: 65.7,
+        pxPerStep: 14, // スワイプ感度（14pxドラッグで0.1kg変化）
+        color: '#059669',
+        betterDirection: 'down'
+      },
+      {
+        key: 'bodyFat',
+        label: '体脂肪率',
+        unit: '%',
+        step: 0.1,
+        decimals: 1,
+        min: 3.0,
+        max: 55.0,
+        defaultValue: 16.6,
+        pxPerStep: 14,
+        color: '#0284c7',
+        betterDirection: 'down'
+      },
+      {
+        key: 'muscle',
+        label: '筋肉量',
+        unit: 'kg',
+        step: 0.1,
+        decimals: 1,
+        min: 20.0,
+        max: 100.0,
+        defaultValue: 52.0,
+        pxPerStep: 14,
+        color: '#d97706',
+        betterDirection: 'up'
+      },
+      {
+        key: 'visceral',
+        label: '内臓脂肪レベル',
+        unit: 'レベル',
+        step: 0.5,
+        decimals: 1,
+        min: 1.0,
+        max: 30.0,
+        defaultValue: 9.0,
+        pxPerStep: 22,
+        color: '#7c3aed',
+        betterDirection: 'down'
+      },
+      {
+        key: 'bmr',
+        label: '基礎代謝',
+        unit: 'kcal',
+        step: 1,
+        decimals: 0,
+        min: 800,
+        max: 3000,
+        defaultValue: 1500,
+        pxPerStep: 8,
+        color: '#e11d48',
+        betterDirection: 'up'
+      }
+    ];
+
+    // アプリ状態
+    let records = [];
+    let currentValues = {};
+    let baselineValues = {};
+    let selectedTiming = '朝イチ';
+    let selectedChartPeriod = '7';
+    let selectedChartMetric = 'weight';
+    let pendingDeleteId = null;
+
+    // 初期化処理
+    document.addEventListener('DOMContentLoaded', () => {
+      loadRecords();
+      initDefaultDate();
+      syncCurrentWithLatestRecord();
+      renderMetricCards();
+      setupNavigation();
+      setupTimingChips();
+      setupSaveButton();
+      setupChartControls();
+      setupHistoryAndCsv();
+      updateHeaderStatus();
+    });
+
+    /**
+     * LocalStorageから記録を読み込む
+     */
+    function loadRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            records = parsed;
+          }
+        }
+      } catch (e) {
+        console.error('データの読み込みに失敗しました:', e);
+        records = [];
+      }
+    }
+
+    /**
+     * LocalStorageへ記録を保存する
+     */
+    function saveRecordsToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      } catch (e) {
+        showToast('保存容量の上限に達した可能性があります', 'error');
+      }
+    }
+
+    /**
+     * 日付入力欄を今日の日付（ローカルタイム）にセット
+     */
+    function initDefaultDate() {
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const dd = String(today.getDate()).padStart(2, '0');
+      document.getElementById('record-date').value = `${yyyy}-${mm}-${dd}`;
+    }
+
+    /**
+     * 最新の記録値（なければ初期ベース値）をスライダーにセット
+     */
+    function syncCurrentWithLatestRecord() {
+      const latest = records.length > 0 ? records[0] : null;
+      METRICS.forEach(m => {
+        const val = latest && typeof latest[m.key] === 'number' ? latest[m.key] : m.defaultValue;
+        currentValues[m.key] = roundToStep(val, m.step, m.decimals);
+        baselineValues[m.key] = roundToStep(val, m.step, m.decimals);
+      });
+    }
+
+    /**
+     * 浮動小数点誤差を防ぎつつステップ単位に丸める
+     */
+    function roundToStep(value, step, decimals) {
+      const stepped = Math.round(value / step) * step;
+      return Number(stepped.toFixed(decimals));
+    }
+
+    /**
+     * 数値の表示フォーマット
+     */
+    function formatNumber(value, decimals) {
+      return Number(value).toFixed(decimals);
+    }
+
+    /**
+     * ヘッダーの前回測定バッジ更新
+     */
+    function updateHeaderStatus() {
+      const badgeEl = document.getElementById('last-record-badge');
+      if (records.length === 0) {
+        badgeEl.innerHTML = `
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+            前回値ベースセット済
+          </span>`;
+      } else {
+        const latest = records[0];
+        const shortDate = latest.date.slice(5).replace('-', '/');
+        badgeEl.innerHTML = `
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
+            前回: ${shortDate} (${latest.weight.toFixed(1)}kg)
+          </span>`;
+      }
+    }
+
+    /**
+     * 5項目のスワイプ調整カードを生成しイベントをバインド
+     */
+    function renderMetricCards() {
+      const container = document.getElementById('metric-cards-container');
+      container.innerHTML = '';
+
+      METRICS.forEach(metric => {
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/70 select-none';
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${metric.color}"></span>
+              <span class="text-sm font-bold text-slate-800">${metric.label}</span>
+            </div>
+            <div class="flex items-baseline gap-2">
+              <span id="diff-${metric.key}" class="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 tabular-nums">±0</span>
+              <div class="text-right">
+                <span id="val-${metric.key}" class="text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">${formatNumber(currentValues[metric.key], metric.decimals)}</span>
+                <span class="text-xs font-bold text-slate-500 ml-0.5">${metric.unit}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2.5">
+            <!-- マイナス微調整ボタン -->
+            <button type="button" id="minus-${metric.key}" aria-label="${metric.label}を減らす"
+              class="w-12 h-[52px] shrink-0 rounded-xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 active:scale-95 text-slate-700 font-bold text-xl flex items-center justify-center transition">
+              −
+            </button>
+
+            <!-- 左右スワイプルーラー -->
+            <div id="ruler-${metric.key}" class="ruler-track flex-1">
+              <div id="ticks-${metric.key}" class="ruler-ticks"></div>
+              <div class="ruler-fade"></div>
+              <div class="ruler-needle" style="background-color: ${metric.color}"></div>
+              <div class="absolute top-1 left-2.5 text-[10px] font-semibold text-slate-400 pointer-events-none z-10">◀ 減る</div>
+              <div class="absolute top-1 right-2.5 text-[10px] font-semibold text-slate-400 pointer-events-none z-10">増える ▶</div>
+            </div>
+
+            <!-- プラス微調整ボタン -->
+            <button type="button" id="plus-${metric.key}" aria-label="${metric.label}を増やす"
+              class="w-12 h-[52px] shrink-0 rounded-xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 active:scale-95 text-slate-700 font-bold text-xl flex items-center justify-center transition">
+              ＋
+            </button>
+          </div>
+        `;
+
+        container.appendChild(card);
+
+        // イベント設定
+        bindMetricInteractions(metric);
+        updateMetricDisplay(metric);
+      });
+    }
+
+    /**
+     * 各メトリクスのスワイプ＆ボタン長押し操作をバインド
+     */
+    function bindMetricInteractions(metric) {
+      const ruler = document.getElementById(`ruler-${metric.key}`);
+      const minusBtn = document.getElementById(`minus-${metric.key}`);
+      const plusBtn = document.getElementById(`plus-${metric.key}`);
+
+      // 値変更ヘルパー
+      const changeValueBySteps = (deltaSteps) => {
+        if (deltaSteps === 0) return;
+        const nextRaw = currentValues[metric.key] + deltaSteps * metric.step;
+        const clamped = Math.min(metric.max, Math.max(metric.min, nextRaw));
+        const rounded = roundToStep(clamped, metric.step, metric.decimals);
+        if (rounded !== currentValues[metric.key]) {
+          currentValues[metric.key] = rounded;
+          updateMetricDisplay(metric);
+        }
+      };
+
+      // ボタンタップ & 長押し連続増減
+      const setupHoldButton = (btn, stepDir) => {
+        let holdTimer = null;
+        let repeatInterval = null;
+
+        const startHold = (e) => {
+          e.preventDefault();
+          changeValueBySteps(stepDir);
+          holdTimer = setTimeout(() => {
+            repeatInterval = setInterval(() => {
+              changeValueBySteps(stepDir);
+            }, 85);
+          }, 360);
+        };
+
+        const endHold = () => {
+          clearTimeout(holdTimer);
+          clearInterval(repeatInterval);
+        };
+
+        btn.addEventListener('pointerdown', startHold);
+        btn.addEventListener('pointerup', endHold);
+        btn.addEventListener('pointerleave', endHold);
+        btn.addEventListener('pointercancel', endHold);
+      };
+
+      setupHoldButton(minusBtn, -1);
+      setupHoldButton(plusBtn, 1);
+
+      // ルーラーのタッチ・マウスドラッグ操作
+      let isDragging = false;
+      let startX = 0;
+      let startValue = 0;
+
+      const onPointerDown = (e) => {
+        isDragging = true;
+        startX = e.clientX;
+        startValue = currentValues[metric.key];
+        ruler.setPointerCapture(e.pointerId);
+      };
+
+      const onPointerMove = (e) => {
+        if (!isDragging) return;
+        const deltaX = e.clientX - startX;
+        // 右へドラッグで増加、左へドラッグで減少（直感的なスライダー操作）
+        const deltaSteps = Math.round(deltaX / metric.pxPerStep);
+        const nextRaw = startValue + deltaSteps * metric.step;
+        const clamped = Math.min(metric.max, Math.max(metric.min, nextRaw));
+        const rounded = roundToStep(clamped, metric.step, metric.decimals);
+
+        if (rounded !== currentValues[metric.key]) {
+          currentValues[metric.key] = rounded;
+          updateMetricDisplay(metric);
+        }
+      };
+
+      const onPointerUp = (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        if (ruler.hasPointerCapture(e.pointerId)) {
+          ruler.releasePointerCapture(e.pointerId);
+        }
+      };
+
+      ruler.addEventListener('pointerdown', onPointerDown);
+      ruler.addEventListener('pointermove', onPointerMove);
+      ruler.addEventListener('pointerup', onPointerUp);
+      ruler.addEventListener('pointercancel', onPointerUp);
+    }
+
+    /**
+     * 画面上の数値・前回比バッジ・目盛り位置を更新
+     */
+    function updateMetricDisplay(metric) {
+      const valEl = document.getElementById(`val-${metric.key}`);
+      const diffEl = document.getElementById(`diff-${metric.key}`);
+      const ticksEl = document.getElementById(`ticks-${metric.key}`);
+
+      const current = currentValues[metric.key];
+      const base = baselineValues[metric.key];
+      const diff = roundToStep(current - base, metric.step, metric.decimals);
+
+      valEl.textContent = formatNumber(current, metric.decimals);
+
+      // 目盛りグラフィックのスライド（値に応じて12px単位で移動）
+      const stepOffset = (current / metric.step) * 12;
+      ticksEl.style.transform = `translateX(${stepOffset % 60}px)`;
+
+      // 前回比バッジの色とテキスト
+      if (diff === 0) {
+        diffEl.textContent = '前回比 ±0';
+        diffEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 tabular-nums';
+      } else {
+        const sign = diff > 0 ? '+' : '';
+        diffEl.textContent = `${sign}${formatNumber(diff, metric.decimals)}`;
+        const isGood = (metric.betterDirection === 'down' && diff < 0) || (metric.betterDirection === 'up' && diff > 0);
+        if (isGood) {
+          diffEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 tabular-nums';
+        } else {
+          diffEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 tabular-nums';
+        }
+      }
+    }
+
+    /**
+     * 測定タイミングチップの選択切替
+     */
+    function setupTimingChips() {
+      const buttons = document.querySelectorAll('.timing-btn');
+      buttons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedTiming = btn.dataset.timing;
+          buttons.forEach(b => {
+            if (b.dataset.timing === selectedTiming) {
+              b.className = 'timing-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-emerald-600 text-white shadow-sm';
+            } else {
+              b.className = 'timing-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-slate-100 text-slate-600 hover:bg-slate-200';
+            }
+          });
+        });
+      });
+    }
+
+    /**
+     * 記録保存ボタンの処理
+     */
+    function setupSaveButton() {
+      const saveBtn = document.getElementById('save-record-btn');
+      saveBtn.addEventListener('click', () => {
+        const dateVal = document.getElementById('record-date').value;
+        if (!dateVal) {
+          showToast('測定日を選択してください', 'error');
+          return;
+        }
+
+        const memoVal = document.getElementById('record-memo').value.trim();
+
+        const newEntry = {
+          id: Date.now().toString(),
+          date: dateVal,
+          timing: selectedTiming,
+          weight: currentValues.weight,
+          bodyFat: currentValues.bodyFat,
+          muscle: currentValues.muscle,
+          visceral: currentValues.visceral,
+          bmr: currentValues.bmr,
+          memo: memoVal,
+          createdAt: new Date().toISOString()
+        };
+
+        // 先頭に追加し、日付降順（同日なら登録新しい順）でソート
+        records.unshift(newEntry);
+        records.sort((a, b) => {
+          if (a.date !== b.date) return b.date.localeCompare(a.date);
+          return (b.createdAt || '').localeCompare(a.createdAt || '');
+        });
+
+        saveRecordsToStorage();
+        syncCurrentWithLatestRecord();
+
+        // 表示とメモ欄をリセット
+        METRICS.forEach(m => updateMetricDisplay(m));
+        document.getElementById('record-memo').value = '';
+        updateHeaderStatus();
+
+        showToast(`${dateVal.slice(5).replace('-', '/')}（${selectedTiming}）の記録を保存しました！`, 'success');
+      });
+    }
+
+    /**
+     * ボトムナビゲーションタブの切り替え
+     */
+    function setupNavigation() {
+      const navBtns = document.querySelectorAll('.nav-btn');
+      const sections = {
+        record: document.getElementById('tab-record'),
+        chart: document.getElementById('tab-chart'),
+        history: document.getElementById('tab-history')
+      };
+
+      navBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+
+          // セクション表示切替
+          Object.keys(sections).forEach(key => {
+            if (key === target) {
+              sections[key].classList.remove('hidden');
+            } else {
+              sections[key].classList.add('hidden');
+            }
+          });
+
+          // ボタンのアクティブスタイル切替
+          navBtns.forEach(b => {
+            if (b.dataset.tab === target) {
+              b.classList.remove('text-slate-400', 'font-medium');
+              b.classList.add('text-emerald-600', 'font-bold');
+            } else {
+              b.classList.remove('text-emerald-600', 'font-bold');
+              b.classList.add('text-slate-400', 'font-medium');
+            }
+          });
+
+          // タブ開いた時に最新描画
+          if (target === 'chart') renderChartView();
+          if (target === 'history') renderHistoryView();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+    }
+
+    /**
+     * グラフタブのコントロール設定
+     */
+    function setupChartControls() {
+      // 期間切替
+      const periodBtns = document.querySelectorAll('.period-btn');
+      periodBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedChartPeriod = btn.dataset.period;
+          periodBtns.forEach(b => {
+            if (b.dataset.period === selectedChartPeriod) {
+              b.className = 'period-btn px-3 py-1 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition';
+            } else {
+              b.className = 'period-btn px-3 py-1 rounded-lg text-xs font-bold text-slate-500 transition';
+            }
+          });
+          renderChartView();
+        });
+      });
+
+      // 項目切替
+      const metricBtns = document.querySelectorAll('.chart-metric-btn');
+      metricBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedChartMetric = btn.dataset.metric;
+          metricBtns.forEach(b => {
+            if (b.dataset.metric === selectedChartMetric) {
+              b.className = 'chart-metric-btn py-2 px-2 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow-sm transition';
+            } else {
+              b.className = 'chart-metric-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 transition';
+            }
+          });
+          renderChartView();
+        });
+      });
+    }
+
+    /**
+     * グラフ画面の描画（単一詳細グラフ or 全5項目ミニグラフ）
+     */
+    function renderChartView() {
+      const singleCard = document.getElementById('single-chart-card');
+      const allContainer = document.getElementById('all-charts-container');
+
+      // 古い順（左→右）に並べ替えて期間フィルタ適用
+      let chronological = [...records].reverse();
+      if (selectedChartPeriod !== 'all') {
+        const limit = parseInt(selectedChartPeriod, 10);
+        chronological = chronological.slice(-limit);
+      }
+
+      if (selectedChartMetric === 'summary') {
+        singleCard.classList.add('hidden');
+        allContainer.classList.remove('hidden');
+        allContainer.innerHTML = '';
+
+        METRICS.forEach(m => {
+          const card = document.createElement('div');
+          card.className = 'bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/70';
+          const latestVal = chronological.length > 0 ? formatNumber(chronological[chronological.length - 1][m.key], m.decimals) : '--';
+
+          card.innerHTML = `
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${m.color}"></span>
+                <span class="text-sm font-bold text-slate-800">${m.label}</span>
+              </div>
+              <div>
+                <span class="text-lg font-extrabold text-slate-900 tabular-nums">${latestVal}</span>
+                <span class="text-xs font-bold text-slate-500">${m.unit}</span>
+              </div>
+            </div>
+            <div class="w-full h-32 bg-slate-50/70 rounded-xl border border-slate-100 overflow-hidden">
+              ${buildSvgLineChart(chronological, m, 340, 128, true)}
+            </div>
+          `;
+          allContainer.appendChild(card);
+        });
+        return;
+      }
+
+      // 単一項目の詳細グラフ
+      singleCard.classList.remove('hidden');
+      allContainer.classList.add('hidden');
+
+      const metric = METRICS.find(m => m.key === selectedChartMetric) || METRICS[0];
+      document.getElementById('chart-title').textContent = `${metric.label}の推移`;
+      document.getElementById('chart-latest-unit').textContent = metric.unit;
+      document.getElementById('chart-latest-val').style.color = metric.color;
+
+      const wrapper = document.getElementById('svg-chart-wrapper');
+
+      if (chronological.length === 0) {
+        document.getElementById('chart-latest-val').textContent = '--';
+        document.getElementById('stat-min').textContent = '--';
+        document.getElementById('stat-avg').textContent = '--';
+        document.getElementById('stat-max').textContent = '--';
+        wrapper.innerHTML = `<p class="text-xs text-slate-400 font-medium">まだ記録データがありません。「記録する」タブから保存してください。</p>`;
+        return;
+      }
+
+      const values = chronological.map(r => r[metric.key]);
+      const latest = values[values.length - 1];
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const avg = values.reduce((a, b) => a + b, 0) / values.length;
+
+      document.getElementById('chart-latest-val').textContent = formatNumber(latest, metric.decimals);
+      document.getElementById('stat-min').textContent = `${formatNumber(min, metric.decimals)} ${metric.unit}`;
+      document.getElementById('stat-avg').textContent = `${formatNumber(avg, metric.decimals)} ${metric.unit}`;
+      document.getElementById('stat-max').textContent = `${formatNumber(max, metric.decimals)} ${metric.unit}`;
+
+      wrapper.innerHTML = buildSvgLineChart(chronological, metric, 360, 220, false);
+    }
+
+    /**
+     * 外部ライブラリ不要のレスポンシブSVG折れ線グラフ生成
+     */
+    function buildSvgLineChart(data, metric, width, height, isCompact) {
+      if (!data || data.length === 0) {
+        return `<div class="w-full h-full flex items-center justify-center text-xs text-slate-400">データなし</div>`;
+      }
+
+      const padLeft = isCompact ? 34 : 42;
+      const padRight = isCompact ? 16 : 20;
+      const padTop = isCompact ? 14 : 22;
+      const padBottom = isCompact ? 20 : 28;
+
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      const values = data.map(d => d[metric.key]);
+      let minVal = Math.min(...values);
+      let maxVal = Math.max(...values);
+
+      // 値がすべて同じ場合でも綺麗に中央へ描画するための余白確保
+      if (minVal === maxVal) {
+        const margin = metric.step * 2;
+        minVal -= margin;
+        maxVal += margin;
+      } else {
+        const range = maxVal - minVal;
+        minVal -= range * 0.15;
+        maxVal += range * 0.15;
+      }
+
+      const getX = (index) => {
+        if (data.length === 1) return padLeft + plotW / 2;
+        return padLeft + (index / (data.length - 1)) * plotW;
+      };
+
+      const getY = (val) => {
+        const ratio = (val - minVal) / (maxVal - minVal);
+        return padTop + plotH - ratio * plotH;
+      };
+
+      // グリッド線（上・中・下）
+      const gridLevels = [0, 0.5, 1];
+      let gridHtml = '';
+      gridLevels.forEach(lvl => {
+        const y = padTop + plotH - lvl * plotH;
+        const labelVal = minVal + lvl * (maxVal - minVal);
+        gridHtml += `
+          <line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+          <text x="${padLeft - 6}" y="${y + 3}" text-anchor="end" font-size="9" fill="#94a3b8" font-family="Inter, sans-serif">${formatNumber(labelVal, metric.decimals)}</text>
+        `;
+      });
+
+      // 折れ線パス & エリア塗りつぶしパス
+      const points = data.map((d, i) => ({
+        x: getX(i),
+        y: getY(d[metric.key]),
+        val: d[metric.key],
+        date: d.date.slice(5).replace('-', '/')
+      }));
+
+      const polylinePoints = points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+      const areaPath = points.length > 1
+        ? `M ${points[0].x.toFixed(1)},${(padTop + plotH).toFixed(1)} L ${points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' L ')} L ${points[points.length - 1].x.toFixed(1)},${(padTop + plotH).toFixed(1)} Z`
+        : '';
+
+      // データポイントと日付ラベル
+      let dotsHtml = '';
+      points.forEach((p, idx) => {
+        const isLast = idx === points.length - 1;
+        const showDateLabel = points.length <= 7 || idx === 0 || isLast || idx === Math.floor(points.length / 2);
+
+        dotsHtml += `
+          <circle cx="${p.x}" cy="${p.y}" r="${isLast ? 4.5 : 3}" fill="#ffffff" stroke="${metric.color}" stroke-width="${isLast ? 2.5 : 2}" />
+        `;
+
+        if (!isCompact && (points.length <= 10 || isLast)) {
+          dotsHtml += `
+            <text x="${p.x}" y="${p.y - 8}" text-anchor="middle" font-size="9.5" font-weight="${isLast ? '700' : '600'}" fill="${isLast ? metric.color : '#475569'}" font-family="Inter, sans-serif">
+              ${formatNumber(p.val, metric.decimals)}
+            </text>
+          `;
+        }
+
+        if (showDateLabel) {
+          dotsHtml += `
+            <text x="${p.x}" y="${height - 6}" text-anchor="middle" font-size="9" fill="#94a3b8" font-family="Inter, sans-serif">${p.date}</text>
+          `;
+        }
+      });
+
+      const gradId = `grad-${metric.key}-${isCompact ? 'c' : 'f'}`;
+
+      return `
+        <svg viewBox="0 0 ${width} ${height}" class="w-full h-full overflow-visible">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${metric.color}" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="${metric.color}" stop-opacity="0.0" />
+            </linearGradient>
+          </defs>
+          ${gridHtml}
+          ${areaPath ? `<path d="${areaPath}" fill="url(#${gradId})" />` : ''}
+          ${points.length > 1 ? `<polyline fill="none" stroke="${metric.color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${polylinePoints}" />` : ''}
+          ${dotsHtml}
+        </svg>
+      `;
+    }
+
+    /**
+     * 履歴一覧とCSV入出力の設定
+     */
+    function setupHistoryAndCsv() {
+      // 削除確認モーダル
+      const modal = document.getElementById('delete-modal');
+      document.getElementById('cancel-delete-btn').addEventListener('click', () => {
+        pendingDeleteId = null;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      });
+
+      document.getElementById('confirm-delete-btn').addEventListener('click', () => {
+        if (pendingDeleteId) {
+          records = records.filter(r => r.id !== pendingDeleteId);
+          saveRecordsToStorage();
+          syncCurrentWithLatestRecord();
+          METRICS.forEach(m => updateMetricDisplay(m));
+          updateHeaderStatus();
+          renderHistoryView();
+          showToast('記録を削除しました', 'info');
+        }
+        pendingDeleteId = null;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      });
+
+      // CSV書き出し
+      document.getElementById('export-csv-btn').addEventListener('click', () => {
+        if (records.length === 0) {
+          showToast('書き出す記録データがありません', 'error');
+          return;
+        }
+        const headers = ['測定日', 'タイミング', '体重(kg)', '体脂肪率(%)', '筋肉量(kg)', '内臓脂肪レベル', '基礎代謝(kcal)', 'メモ'];
+        const rows = records.map(r => [
+          r.date,
+          r.timing || '',
+          r.weight.toFixed(1),
+          r.bodyFat.toFixed(1),
+          r.muscle.toFixed(1),
+          r.visceral.toFixed(1),
+          Math.round(r.bmr),
+          `"${(r.memo || '').replace(/"/g, '""')}"`
+        ].join(','));
+
+        // Excelでも文字化けしないUTF-8 BOM付きCSV
+        const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const todayStr = new Date().toISOString().slice(0, 10);
+        link.href = url;
+        link.download = `体組成記録_${todayStr}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+
+        showToast('CSVファイルを書き出しました', 'success');
+      });
+
+      // CSV読み込み
+      document.getElementById('import-csv-input').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const text = event.target.result.replace(/^\uFEFF/, '');
+            const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
+            if (lines.length <= 1) {
+              showToast('読み込めるデータが見つかりませんでした', 'error');
+              return;
+            }
+
+            let importedCount = 0;
+            for (let i = 1; i < lines.length; i++) {
+              const cols = parseCsvLine(lines[i]);
+              if (cols.length >= 7) {
+                const date = cols[0].trim();
+                const weight = parseFloat(cols[2]);
+                const bodyFat = parseFloat(cols[3]);
+                const muscle = parseFloat(cols[4]);
+                const visceral = parseFloat(cols[5]);
+                const bmr = parseFloat(cols[6]);
+
+                if (date && !isNaN(weight) && !isNaN(bodyFat) && !isNaN(muscle)) {
+                  records.push({
+                    id: `${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+                    date,
+                    timing: cols[1] ? cols[1].trim() : '朝イチ',
+                    weight: roundToStep(weight, 0.1, 1),
+                    bodyFat: roundToStep(bodyFat, 0.1, 1),
+                    muscle: roundToStep(muscle, 0.1, 1),
+                    visceral: isNaN(visceral) ? 9.0 : roundToStep(visceral, 0.5, 1),
+                    bmr: isNaN(bmr) ? 1500 : Math.round(bmr),
+                    memo: cols[7] ? cols[7].trim() : '',
+                    createdAt: new Date().toISOString()
+                  });
+                  importedCount++;
+                }
+              }
+            }
+
+            if (importedCount > 0) {
+              records.sort((a, b) => b.date.localeCompare(a.date));
+              saveRecordsToStorage();
+              syncCurrentWithLatestRecord();
+              METRICS.forEach(m => updateMetricDisplay(m));
+              updateHeaderStatus();
+              renderHistoryView();
+              showToast(`${importedCount}件のデータを読み込みました`, 'success');
+            } else {
+              showToast('有効なデータ行がありませんでした', 'error');
+            }
+          } catch (err) {
+            showToast('CSVの読み込みに失敗しました', 'error');
+          }
+          e.target.value = '';
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    /**
+     * ダブルクォート対応の簡易CSV1行パーサ
+     */
+    function parseCsvLine(line) {
+      const result = [];
+      let current = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            current += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === ',' && !inQuotes) {
+          result.push(current);
+          current = '';
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current);
+      return result;
+    }
+
+    /**
+     * 履歴一覧の描画
+     */
+    function renderHistoryView() {
+      const listEl = document.getElementById('history-list');
+      const countEl = document.getElementById('history-count');
+      countEl.textContent = `${records.length}件`;
+
+      if (records.length === 0) {
+        listEl.innerHTML = `
+          <div class="bg-white rounded-2xl p-8 text-center border border-slate-200/70">
+            <p class="text-sm font-bold text-slate-600">まだ記録がありません</p>
+            <p class="text-xs text-slate-400 mt-1">下の「記録する」タブから今日の数値を保存してみましょう。</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = '';
+      records.forEach((rec, index) => {
+        const prev = records[index + 1] || null;
+
+        const formatDiffBadge = (currVal, prevVal, step, decimals, betterDir) => {
+          if (!prevVal && prevVal !== 0) return '';
+          const diff = roundToStep(currVal - prevVal, step, decimals);
+          if (diff === 0) return `<span class="text-[10px] text-slate-400 ml-1">±0</span>`;
+          const sign = diff > 0 ? '+' : '';
+          const isGood = (betterDir === 'down' && diff < 0) || (betterDir === 'up' && diff > 0);
+          const colorClass = isGood ? 'text-emerald-600' : 'text-amber-600';
+          return `<span class="text-[10px] font-bold ${colorClass} ml-1">${sign}${formatNumber(diff, decimals)}</span>`;
+        };
+
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/70 space-y-2.5';
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-bold text-slate-900 tabular-nums">${rec.date.replace(/-/g, '/')}</span>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${rec.timing || '記録'}</span>
+            </div>
+            <button type="button" data-del-id="${rec.id}" class="del-record-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" aria-label="削除">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <div class="bg-slate-50 rounded-xl p-2">
+              <div class="text-[10px] text-slate-400 font-medium">体重</div>
+              <div class="font-extrabold text-slate-900 tabular-nums mt-0.5">
+                ${rec.weight.toFixed(1)}<span class="text-[10px] font-normal ml-0.5">kg</span>
+                ${prev ? formatDiffBadge(rec.weight, prev.weight, 0.1, 1, 'down') : ''}
+              </div>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-2">
+              <div class="text-[10px] text-slate-400 font-medium">体脂肪率</div>
+              <div class="font-extrabold text-slate-900 tabular-nums mt-0.5">
+                ${rec.bodyFat.toFixed(1)}<span class="text-[10px] font-normal ml-0.5">%</span>
+                ${prev ? formatDiffBadge(rec.bodyFat, prev.bodyFat, 0.1, 1, 'down') : ''}
+              </div>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-2">
+              <div class="text-[10px] text-slate-400 font-medium">筋肉量</div>
+              <div class="font-extrabold text-slate-900 tabular-nums mt-0.5">
+                ${rec.muscle.toFixed(1)}<span class="text-[10px] font-normal ml-0.5">kg</span>
+                ${prev ? formatDiffBadge(rec.muscle, prev.muscle, 0.1, 1, 'up') : ''}
+              </div>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-2">
+              <div class="text-[10px] text-slate-400 font-medium">内臓脂肪</div>
+              <div class="font-extrabold text-slate-900 tabular-nums mt-0.5">
+                Lv.${rec.visceral.toFixed(1)}
+                ${prev ? formatDiffBadge(rec.visceral, prev.visceral, 0.5, 1, 'down') : ''}
+              </div>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-2 col-span-2">
+              <div class="text-[10px] text-slate-400 font-medium">基礎代謝</div>
+              <div class="font-extrabold text-slate-900 tabular-nums mt-0.5">
+                ${Math.round(rec.bmr)}<span class="text-[10px] font-normal ml-0.5">kcal</span>
+                ${prev ? formatDiffBadge(rec.bmr, prev.bmr, 1, 0, 'up') : ''}
+              </div>
+            </div>
+          </div>
+
+          ${rec.memo ? `<div class="text-xs text-slate-600 bg-emerald-50/60 px-3 py-1.5 rounded-lg border border-emerald-100/80">📝 ${escapeHtml(rec.memo)}</div>` : ''}
+        `;
+
+        listEl.appendChild(card);
+      });
+
+      // 削除ボタンイベント
+      document.querySelectorAll('.del-record-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          pendingDeleteId = btn.dataset.delId;
+          const modal = document.getElementById('delete-modal');
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        });
+      });
+    }
+
+    /**
+     * XSS対策用エスケープ
+     */
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[m]));
+    }
+
+    /**
+     * トースト通知表示
+     */
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bgClass = type === 'error' ? 'bg-rose-600' : (type === 'info' ? 'bg-slate-800' : 'bg-emerald-700');
+
+      toast.className = `toast-animate fixed top-4 left-1/2 -translate-x-1/2 ${bgClass} text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-lg flex items-center gap-2 whitespace-nowrap`;
+      toast.textContent = message;
+
+      container.innerHTML = '';
+      container.appendChild(toast);
+    }
+  </script>
+</body>
+</html>
