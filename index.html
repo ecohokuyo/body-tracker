@@ -3,561 +3,1097 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="体組成記録" />
   <title>体組成シンプル記録</title>
+  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
   <style>
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
-      background-color: #f8fafc;
-      color: #1e293b;
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F3F4F6;
+      color: #1F2937;
       -webkit-tap-highlight-color: transparent;
       overscroll-behavior-y: none;
     }
-    .ruler-area {
+    /* スワイプカード操作時のテキスト選択防止 */
+    .swipe-card {
       touch-action: pan-y;
       user-select: none;
       -webkit-user-select: none;
     }
-    .ruler-ticks {
-      background-image: repeating-linear-gradient(
-        to right,
-        #cbd5e1 0px,
-        #cbd5e1 1.5px,
-        transparent 1.5px,
-        transparent 12px
-      );
+    /* 数値入力のスピンボタン非表示 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+    /* 横スクロールバー非表示 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
     }
   </style>
 </head>
-<body class="pb-24">
+<body class="min-h-screen flex flex-col bg-[#F3F4F6]">
 
-  <!-- ヘッダー -->
-  <header class="bg-white border-b border-slate-100 px-4 py-3.5 sticky top-0 z-20">
-    <div class="max-w-md mx-auto flex items-center justify-between">
-      <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-full bg-emerald-600 flex items-center justify-center text-white shadow-sm">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-7 4 14 3-7h4" />
+  <!-- トップヘッダー -->
+  <header class="sticky top-0 z-30 bg-[#F3F4F6]/95 backdrop-blur-md border-b border-gray-200/60 px-4 py-3">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <!-- 緑の丸アイコンバッジ -->
+        <div class="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center shrink-0 shadow-sm">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+            <path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" />
           </svg>
         </div>
-        <div>
-          <h1 class="text-base font-bold leading-tight text-slate-800">体組成シンプル記録</h1>
-          <p class="text-[11px] text-slate-400">前回値からスワイプで簡単入力</p>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold text-gray-900 leading-tight truncate">体組成シンプル記録</h1>
+          <p class="text-[11px] sm:text-xs text-gray-500 truncate">前回値からスワイプで簡単入力</p>
         </div>
       </div>
-      <span id="statusBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-        前回値ベースセット済
-      </span>
+
+      <!-- 本日記録ステータスバッジ -->
+      <div id="today-status-badge" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold border transition-colors">
+        本日未記録
+      </div>
     </div>
   </header>
 
-  <!-- メインコンテンツ -->
-  <main class="max-w-md mx-auto px-4 pt-3">
+  <!-- メインコンテンツエリア -->
+  <main class="flex-1 w-full max-w-lg mx-auto px-4 pt-3 pb-28">
 
-    <!-- タブ1: 記録する -->
+    <!-- ==================== TAB 1: 記録する ==================== -->
     <section id="tab-record" class="space-y-3">
-      <div id="sliders-container" class="space-y-3"></div>
+      <!-- 対象日の案内バー -->
+      <div class="flex items-center justify-between px-1 text-xs text-gray-500">
+        <span id="record-date-label" class="font-semibold text-gray-700">本日の記録</span>
+        <span>左右にスワイプで微調整</span>
+      </div>
 
-      <div class="pt-2 pb-4">
-        <button id="saveBtn" onclick="saveRecord()" class="w-full py-3.5 rounded-2xl bg-emerald-600 active:bg-emerald-700 text-white font-bold text-base shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      <!-- 5項目の入力カードコンテナ -->
+      <div id="metric-cards-container" class="space-y-2.5"></div>
+
+      <!-- 保存ボタン -->
+      <div class="pt-2">
+        <button
+          id="save-record-btn"
+          type="button"
+          class="w-full py-4 px-6 rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:scale-[0.99] text-white font-bold text-base shadow-md shadow-emerald-500/20 transition-all flex items-center justify-center gap-2"
+        >
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+            <polyline points="17 21 17 13 7 13 7 21" />
+            <polyline points="7 3 7 8 15 8" />
           </svg>
-          <span id="saveBtnText">今日の記録を保存する</span>
+          <span id="save-btn-text">本日の記録を保存する</span>
         </button>
       </div>
     </section>
 
-    <!-- タブ2: グラフ -->
-    <section id="tab-graph" class="hidden space-y-3">
-      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-        <div class="flex flex-wrap gap-1.5 mb-3" id="metricButtons"></div>
-        <div class="flex items-center justify-between mb-2">
-          <span id="graphTitle" class="text-sm font-bold text-slate-700">体重の推移</span>
-          <div class="flex gap-1 bg-slate-100 p-0.5 rounded-lg text-xs">
-            <button onclick="setRange(7)" id="range-7" class="px-2 py-1 rounded-md font-semibold bg-white text-slate-800 shadow-sm">7回</button>
-            <button onclick="setRange(30)" id="range-30" class="px-2 py-1 rounded-md font-semibold text-slate-500">30回</button>
-            <button onclick="setRange(0)" id="range-0" class="px-2 py-1 rounded-md font-semibold text-slate-500">全期間</button>
+    <!-- ==================== TAB 2: グラフ ==================== -->
+    <section id="tab-graph" class="hidden space-y-3.5">
+      <!-- 指標選択ピル -->
+      <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="graph-metric-pills">
+        <!-- JSで生成 -->
+      </div>
+
+      <!-- 移動平均モード選択ピル (日別 / 3日平均 / 7日平均 / 14日平均) -->
+      <div class="bg-white p-1.5 rounded-2xl shadow-sm border border-gray-100 grid grid-cols-4 gap-1" id="graph-window-pills">
+        <!-- JSで生成 -->
+      </div>
+
+      <!-- サマリーカード -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p id="summary-label" class="text-xs font-medium text-gray-500">最新の7日平均</p>
+            <div class="flex items-baseline gap-1.5 mt-0.5">
+              <span id="summary-latest-value" class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">--</span>
+              <span id="summary-unit" class="text-sm font-semibold text-gray-500">kg</span>
+            </div>
+          </div>
+          <div id="summary-diff-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-gray-100 text-gray-600">
+            変化 --
           </div>
         </div>
-        <div class="relative w-full h-56">
-          <canvas id="trendChart" class="w-full h-full"></canvas>
+        <p id="summary-note" class="mt-2 text-[11px] text-gray-500 leading-relaxed hidden"></p>
+      </div>
+
+      <!-- チャートカード -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+        <div class="flex items-center justify-between mb-3">
+          <span id="chart-title" class="text-xs font-bold text-gray-700">推移グラフ</span>
+          <!-- 日別生データの重ね表示トグル（平均モード時のみ表示） -->
+          <label id="raw-overlay-toggle-wrapper" class="inline-flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
+            <input type="checkbox" id="show-raw-overlay" checked class="w-4 h-4 rounded text-emerald-500 focus:ring-emerald-500 border-gray-300" />
+            <span>日別データも薄く表示</span>
+          </label>
         </div>
-        <div id="graphStats" class="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-100 text-center"></div>
+
+        <div class="relative w-full h-64 sm:h-72">
+          <canvas id="trend-chart"></canvas>
+          <div id="chart-empty-state" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center p-4">
+            <p class="text-sm font-semibold text-gray-500">まだ記録がありません</p>
+            <p class="text-xs text-gray-400 mt-1">「記録する」タブから今日の数値を保存するとグラフが表示されます</p>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- タブ3: 履歴・管理 -->
-    <section id="tab-history" class="hidden space-y-3">
-      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2.5">
-        <h2 class="text-sm font-bold text-slate-700">バックアップ・復元</h2>
-        <div class="grid grid-cols-2 gap-2">
-          <button onclick="exportCSV()" class="py-2.5 px-3 rounded-xl bg-slate-800 text-white text-xs font-bold active:bg-slate-700">
+    <!-- ==================== TAB 3: 履歴・管理 ==================== -->
+    <section id="tab-history" class="hidden space-y-3.5">
+      <!-- バックアップ・復元カード -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+        <h2 class="text-sm font-bold text-gray-800 mb-3">バックアップ・復元</h2>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button
+            id="export-csv-btn"
+            type="button"
+            class="py-3 px-3 rounded-xl bg-[#1E293B] hover:bg-slate-800 active:scale-[0.99] text-white text-xs sm:text-sm font-bold transition-all shadow-sm"
+          >
             CSV書き出し
           </button>
-          <label class="py-2.5 px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold text-center cursor-pointer active:bg-slate-200">
+          <button
+            id="import-csv-btn"
+            type="button"
+            class="py-3 px-3 rounded-xl bg-[#F1F5F9] hover:bg-slate-200 active:scale-[0.99] text-slate-800 text-xs sm:text-sm font-bold transition-all"
+          >
             CSV読み込み
-            <input type="file" accept=".csv" onchange="importCSV(event)" class="hidden" />
-          </label>
+          </button>
+          <input type="file" id="csv-file-input" accept=".csv,text/csv" class="hidden" />
         </div>
       </div>
 
-      <div class="space-y-2" id="historyList"></div>
+      <!-- 履歴リスト -->
+      <div id="history-list" class="space-y-2.5"></div>
     </section>
 
   </main>
 
-  <!-- トースト通知 -->
-  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50">
-    保存しました
-  </div>
-
-  <!-- 下部ナビゲーション -->
-  <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 pb-safe">
-    <div class="max-w-md mx-auto grid grid-cols-3 h-16">
-      <button onclick="switchTab('record')" id="nav-record" class="flex flex-col items-center justify-center gap-1 text-emerald-600 font-bold">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+  <!-- 下部固定ナビゲーションバー -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-gray-200 pb-safe">
+    <div class="max-w-lg mx-auto grid grid-cols-3 h-16">
+      <button type="button" data-tab="record" class="nav-btn flex flex-col items-center justify-center gap-1 text-emerald-600 font-bold transition-colors">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+          <path d="m15 5 4 4" />
         </svg>
         <span class="text-[11px]">記録する</span>
       </button>
-      <button onclick="switchTab('graph')" id="nav-graph" class="flex flex-col items-center justify-center gap-1 text-slate-400 font-medium">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+
+      <button type="button" data-tab="graph" class="nav-btn flex flex-col items-center justify-center gap-1 text-gray-400 font-medium transition-colors">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="20" x2="18" y2="10" />
+          <line x1="12" y1="20" x2="12" y2="4" />
+          <line x1="6" y1="20" x2="6" y2="14" />
         </svg>
         <span class="text-[11px]">グラフ</span>
       </button>
-      <button onclick="switchTab('history')" id="nav-history" class="flex flex-col items-center justify-center gap-1 text-slate-400 font-medium">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+
+      <button type="button" data-tab="history" class="nav-btn flex flex-col items-center justify-center gap-1 text-gray-400 font-medium transition-colors">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="6" x2="20" y2="6" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="18" x2="20" y2="18" />
         </svg>
         <span class="text-[11px]">履歴・管理</span>
       </button>
     </div>
   </nav>
 
+  <!-- トースト通知 -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-[-8px]">
+    <div id="toast-inner" class="bg-gray-900/95 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toast-message">保存しました</span>
+    </div>
+  </div>
+
+  <!-- カスタム確認モーダル（confirm()の代替） -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl space-y-4">
+      <h3 id="confirm-title" class="text-base font-bold text-gray-900">確認</h3>
+      <p id="confirm-message" class="text-xs sm:text-sm text-gray-600 leading-relaxed"></p>
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button id="confirm-cancel-btn" type="button" class="py-2.5 px-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs sm:text-sm font-bold">
+          キャンセル
+        </button>
+        <button id="confirm-ok-btn" type="button" class="py-2.5 px-3 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs sm:text-sm font-bold">
+          実行する
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    const STORAGE_KEY = 'body_composition_records_v1';
+    // ==================== 定数・設定 ====================
+    const STORAGE_KEY = 'body_comp_simple_records_v1';
 
     const METRICS = [
-      { key: 'weight',   label: '体重',         unit: 'kg',    step: 0.1, decimals: 1, min: 30,  max: 150,  defaultVal: 65.7, color: '#10b981', dot: 'bg-emerald-500' },
-      { key: 'bodyFat',  label: '体脂肪率',     unit: '%',     step: 0.1, decimals: 1, min: 3,   max: 60,   defaultVal: 16.6, color: '#3b82f6', dot: 'bg-blue-500' },
-      { key: 'muscle',   label: '筋肉量',       unit: 'kg',    step: 0.1, decimals: 1, min: 20,  max: 100,  defaultVal: 52.0, color: '#f59e0b', dot: 'bg-amber-500' },
-      { key: 'visceral', label: '内臓脂肪レベル', unit: 'レベル', step: 0.5, decimals: 1, min: 1,   max: 30,   defaultVal: 9.0,  color: '#8b5cf6', dot: 'bg-violet-500' },
-      { key: 'bmr',      label: '基礎代謝',     unit: 'kcal',  step: 5,   decimals: 0, min: 800, max: 3500, defaultVal: 1500, color: '#ef4444', dot: 'bg-rose-500' }
+      { key: 'weight', label: '体重', pillLabel: '体重 (kg)', unit: 'kg', step: 0.1, decimals: 1, min: 20, max: 250, defaultVal: 65.0 },
+      { key: 'bodyFat', label: '体脂肪率', pillLabel: '体脂肪 (%)', unit: '%', step: 0.1, decimals: 1, min: 1, max: 70, defaultVal: 17.0 },
+      { key: 'muscle', label: '筋肉量', pillLabel: '筋肉 (kg)', unit: 'kg', step: 0.1, decimals: 1, min: 10, max: 150, defaultVal: 51.5 },
+      { key: 'visceral', label: '内臓脂肪', pillLabel: '内臓脂肪', unit: '', step: 0.5, decimals: 1, min: 1, max: 50, defaultVal: 9.0 },
+      { key: 'bmr', label: '基礎代謝', pillLabel: '代謝 (kcal)', unit: 'kcal', step: 5, decimals: 0, min: 500, max: 5000, defaultVal: 1500 }
     ];
 
-    let records = [];
-    let currentValues = {};
-    let baseValues = {};
-    let selectedMetric = 'weight';
-    let selectedRange = 7;
+    const WINDOW_MODES = [
+      { days: 1, label: '日別' },
+      { days: 3, label: '3日平均' },
+      { days: 7, label: '7日平均' },
+      { days: 14, label: '14日平均' }
+    ];
 
-    function getTodayStr() {
-      const d = new Date();
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${y}-${m}-${day}`;
+    // ==================== アプリ状態 ====================
+    let records = []; // [{ date: 'YYYY/MM/DD', weight, bodyFat, muscle, visceral, bmr }]
+    let currentInputs = {};
+    let baselineValues = {}; // 前回値（差分表示の基準）
+    let activeTab = 'record';
+    let selectedMetricKey = 'weight';
+    let selectedWindowDays = 7; // デフォルトは7日平均（1週間平均）
+    let showRawOverlay = true;
+    let chartInstance = null;
+    let toastTimer = null;
+
+    // ==================== 日付ユーティリティ ====================
+    function getTodayString() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}/${m}/${d}`;
     }
 
+    function normalizeDateString(str) {
+      if (!str) return null;
+      const cleaned = str.trim().replace(/-/g, '/');
+      const match = cleaned.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+      if (!match) return null;
+      const y = match[1];
+      const m = match[2].padStart(2, '0');
+      const d = match[3].padStart(2, '0');
+      return `${y}/${m}/${d}`;
+    }
+
+    // YYYY/MM/DD をローカル日付の0時タイムスタンプ(ミリ秒)に変換
+    function dateToMs(dateStr) {
+      const [y, m, d] = dateStr.split('/').map(Number);
+      return new Date(y, m - 1, d).getTime();
+    }
+
+    // ==================== データ永続化 ====================
     function loadRecords() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          records = JSON.parse(raw);
-          records.sort((a, b) => a.date.localeCompare(b.date));
+        if (!raw) {
+          records = [];
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          records = parsed
+            .map(r => ({
+              date: normalizeDateString(r.date),
+              weight: Number(r.weight),
+              bodyFat: Number(r.bodyFat),
+              muscle: Number(r.muscle),
+              visceral: Number(r.visceral),
+              bmr: Number(r.bmr)
+            }))
+            .filter(r => r.date && !isNaN(r.weight));
+          sortRecordsDesc();
         }
       } catch (e) {
+        console.error('Failed to load records:', e);
         records = [];
       }
-      initValues();
     }
 
-    function initValues() {
-      const today = getTodayStr();
-      const latest = records.length > 0 ? records[records.length - 1] : null;
-      const prevForDiff = (latest && latest.date === today && records.length > 1)
-        ? records[records.length - 2]
-        : latest;
-
-      METRICS.forEach(m => {
-        const val = latest && latest[m.key] !== undefined ? Number(latest[m.key]) : m.defaultVal;
-        const diffBase = prevForDiff && prevForDiff[m.key] !== undefined ? Number(prevForDiff[m.key]) : val;
-        currentValues[m.key] = val;
-        baseValues[m.key] = diffBase;
-      });
-
-      const badge = document.getElementById('statusBadge');
-      const btnText = document.getElementById('saveBtnText');
-      if (latest && latest.date === today) {
-        badge.textContent = '本日記録済（上書き可）';
-        btnText.textContent = '今日の記録を更新する';
-      } else if (latest) {
-        badge.textContent = '前回値ベースセット済';
-        btnText.textContent = '今日の記録を保存する';
-      } else {
-        badge.textContent = '初期値セット済';
-        btnText.textContent = '今日の記録を保存する';
+    function saveRecordsToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      } catch (e) {
+        showToast('保存に失敗しました');
       }
     }
 
-    function renderSliders() {
-      const container = document.getElementById('sliders-container');
+    function sortRecordsDesc() {
+      records.sort((a, b) => b.date.localeCompare(a.date));
+    }
+
+    // ==================== 通知・確認ダイアログ ====================
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const msgEl = document.getElementById('toast-message');
+      msgEl.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-[-8px]');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-[-8px]');
+      }, 2400);
+    }
+
+    function showConfirm(title, message, okLabel = '削除する', okColorClass = 'bg-rose-500 hover:bg-rose-600') {
+      return new Promise(resolve => {
+        const modal = document.getElementById('confirm-modal');
+        const titleEl = document.getElementById('confirm-title');
+        const msgEl = document.getElementById('confirm-message');
+        const okBtn = document.getElementById('confirm-ok-btn');
+        const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+        titleEl.textContent = title;
+        msgEl.textContent = message;
+        okBtn.textContent = okLabel;
+        okBtn.className = `py-2.5 px-3 rounded-xl text-white text-xs sm:text-sm font-bold ${okColorClass}`;
+
+        modal.classList.remove('hidden');
+
+        const cleanup = (result) => {
+          modal.classList.add('hidden');
+          okBtn.removeEventListener('click', onOk);
+          cancelBtn.removeEventListener('click', onCancel);
+          resolve(result);
+        };
+
+        const onOk = () => cleanup(true);
+        const onCancel = () => cleanup(false);
+
+        okBtn.addEventListener('click', onOk);
+        cancelBtn.addEventListener('click', onCancel);
+      });
+    }
+
+    // ==================== ヘッダー状態更新 ====================
+    function updateHeaderStatus() {
+      const today = getTodayString();
+      const hasToday = records.some(r => r.date === today);
+      const badge = document.getElementById('today-status-badge');
+      const saveBtnText = document.getElementById('save-btn-text');
+      const dateLabel = document.getElementById('record-date-label');
+
+      dateLabel.textContent = `${today} の記録`;
+
+      if (hasToday) {
+        badge.textContent = '本日記録済 (上書き可)';
+        badge.className = 'shrink-0 px-3 py-1 rounded-full text-xs font-bold border bg-emerald-50 text-emerald-700 border-emerald-200';
+        saveBtnText.textContent = '本日の記録を上書き保存する';
+      } else {
+        badge.textContent = '本日未記録';
+        badge.className = 'shrink-0 px-3 py-1 rounded-full text-xs font-bold border bg-gray-100 text-gray-500 border-gray-200';
+        saveBtnText.textContent = '本日の記録を保存する';
+      }
+    }
+
+    // ==================== TAB 1: 記録入力画面 ====================
+    function initInputValues() {
+      const today = getTodayString();
+      const todayRecord = records.find(r => r.date === today);
+      // 比較基準は「今日より前の最新記録」、なければ最新記録、それもなければデフォルト
+      const prevRecord = records.find(r => r.date !== today) || records[0] || null;
+      const initialSource = todayRecord || prevRecord;
+
+      METRICS.forEach(m => {
+        const baseVal = prevRecord ? prevRecord[m.key] : m.defaultVal;
+        baselineValues[m.key] = Number(baseVal.toFixed(m.decimals));
+
+        const initVal = initialSource ? initialSource[m.key] : m.defaultVal;
+        currentInputs[m.key] = Number(initVal.toFixed(m.decimals));
+      });
+    }
+
+    function roundByStep(val, metric) {
+      const clamped = Math.min(metric.max, Math.max(metric.min, val));
+      const factor = Math.pow(10, metric.decimals);
+      return Math.round(clamped * factor) / factor;
+    }
+
+    function formatDiff(diff, metric) {
+      if (Math.abs(diff) < 0.001) return '前回と同じ';
+      const sign = diff > 0 ? '+' : '';
+      return `${sign}${diff.toFixed(metric.decimals)}${metric.unit}`;
+    }
+
+    function renderMetricCards() {
+      const container = document.getElementById('metric-cards-container');
       container.innerHTML = '';
 
-      METRICS.forEach(m => {
+      METRICS.forEach(metric => {
+        const val = currentInputs[metric.key];
+        const base = baselineValues[metric.key];
+        const diff = Number((val - base).toFixed(metric.decimals));
+
         const card = document.createElement('div');
-        card.className = 'bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100';
+        card.className = 'swipe-card bg-white rounded-2xl px-4 py-3.5 shadow-sm border border-gray-100 transition-transform duration-75 relative overflow-hidden';
+        card.dataset.key = metric.key;
+
+        // 差分バッジの色（体重・体脂肪・内臓は減ると緑、筋肉・代謝は増えると緑）
+        const isGoodWhenDown = ['weight', 'bodyFat', 'visceral'].includes(metric.key);
+        let diffClass = 'bg-gray-100 text-gray-500';
+        if (Math.abs(diff) >= 0.001) {
+          const isGood = isGoodWhenDown ? diff < 0 : diff > 0;
+          diffClass = isGood ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700';
+        }
+
         card.innerHTML = `
-          <div class="flex items-center justify-between mb-2">
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full ${m.dot}"></span>
-              <span class="text-sm font-bold text-slate-700">${m.label}</span>
-            </div>
-            <div class="flex items-baseline gap-2">
-              <span id="diff-${m.key}" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">前回比 ±0</span>
-              <div>
-                <span id="val-${m.key}" class="text-2xl font-extrabold tracking-tight text-slate-800">${formatVal(m, currentValues[m.key])}</span>
-                <span class="text-xs font-bold text-slate-400 ml-0.5">${m.unit}</span>
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-bold text-gray-800">${metric.label}</span>
+                <span id="diff-${metric.key}" class="px-2 py-0.5 rounded-full text-[11px] font-bold ${diffClass}">
+                  ${formatDiff(diff, metric)}
+                </span>
               </div>
+              <p class="text-[11px] text-gray-400 mt-0.5">前回: ${base.toFixed(metric.decimals)}${metric.unit}</p>
             </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="stepMetric('${m.key}', -1)" class="w-11 h-12 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-xl flex items-center justify-center shrink-0">−</button>
-            <div id="ruler-${m.key}" class="ruler-area relative flex-1 h-12 rounded-xl bg-slate-50 border border-slate-200/80 overflow-hidden flex items-center justify-center cursor-ew-resize">
-              <div id="ticks-${m.key}" class="ruler-ticks absolute inset-y-2 -inset-x-20 opacity-70 pointer-events-none"></div>
-              <span class="absolute left-2 top-1 text-[10px] font-bold text-slate-400 pointer-events-none">◀ 減る</span>
-              <span class="absolute right-2 top-1 text-[10px] font-bold text-slate-400 pointer-events-none">増える ▶</span>
-              <div class="w-1 h-8 rounded-full z-10 pointer-events-none" style="background-color: ${m.color}"></div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-action="dec" data-key="${metric.key}"
+                class="w-9 h-9 rounded-xl bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg flex items-center justify-center transition-colors">
+                −
+              </button>
+
+              <div class="flex items-baseline justify-end min-w-[84px] px-1">
+                <input
+                  id="input-${metric.key}"
+                  type="number"
+                  inputmode="decimal"
+                  step="${metric.step}"
+                  value="${val.toFixed(metric.decimals)}"
+                  class="w-16 text-right text-xl font-extrabold text-gray-900 bg-transparent focus:outline-none focus:bg-emerald-50/70 rounded-lg px-1"
+                />
+                <span class="text-xs font-semibold text-gray-500 ml-0.5">${metric.unit}</span>
+              </div>
+
+              <button type="button" data-action="inc" data-key="${metric.key}"
+                class="w-9 h-9 rounded-xl bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg flex items-center justify-center transition-colors">
+                ＋
+              </button>
             </div>
-            <button type="button" onclick="stepMetric('${m.key}', 1)" class="w-11 h-12 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-xl flex items-center justify-center shrink-0">＋</button>
           </div>
         `;
+
+        attachSwipeGesture(card, metric);
         container.appendChild(card);
-        setupSwipe(m);
-        updateMetricDisplay(m.key);
+      });
+
+      // ボタンと直接入力のイベント登録
+      container.querySelectorAll('button[data-action]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const key = btn.dataset.key;
+          const metric = METRICS.find(m => m.key === key);
+          const delta = btn.dataset.action === 'inc' ? metric.step : -metric.step;
+          updateSingleInputValue(metric, currentInputs[key] + delta);
+        });
+      });
+
+      METRICS.forEach(metric => {
+        const inputEl = document.getElementById(`input-${metric.key}`);
+        inputEl.addEventListener('change', () => {
+          const parsed = parseFloat(inputEl.value);
+          if (!isNaN(parsed)) {
+            updateSingleInputValue(metric, parsed);
+          } else {
+            updateSingleInputValue(metric, currentInputs[metric.key]);
+          }
+        });
       });
     }
 
-    function formatVal(m, val) {
-      return m.decimals > 0 ? Number(val).toFixed(m.decimals) : Math.round(val).toString();
-    }
+    function updateSingleInputValue(metric, newValue) {
+      const rounded = roundByStep(newValue, metric);
+      currentInputs[metric.key] = rounded;
 
-    function updateMetricDisplay(key) {
-      const m = METRICS.find(x => x.key === key);
-      const val = currentValues[key];
-      const base = baseValues[key];
-      document.getElementById(`val-${key}`).textContent = formatVal(m, val);
-
-      const diff = Number((val - base).toFixed(m.decimals));
-      const diffEl = document.getElementById(`diff-${key}`);
-      if (diff === 0) {
-        diffEl.textContent = '前回比 ±0';
-        diffEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-500';
-      } else if (diff > 0) {
-        diffEl.textContent = `前回比 +${formatVal(m, diff)}`;
-        diffEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-50 text-rose-600';
-      } else {
-        diffEl.textContent = `前回比 ${formatVal(m, diff)}`;
-        diffEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-600';
+      const inputEl = document.getElementById(`input-${metric.key}`);
+      const diffEl = document.getElementById(`diff-${metric.key}`);
+      if (inputEl) {
+        inputEl.value = rounded.toFixed(metric.decimals);
       }
+      if (diffEl) {
+        const base = baselineValues[metric.key];
+        const diff = Number((rounded - base).toFixed(metric.decimals));
+        diffEl.textContent = formatDiff(diff, metric);
 
-      const ticks = document.getElementById(`ticks-${key}`);
-      const offset = ((val - base) / m.step) * 12;
-      ticks.style.transform = `translateX(${offset % 24}px)`;
+        const isGoodWhenDown = ['weight', 'bodyFat', 'visceral'].includes(metric.key);
+        let diffClass = 'bg-gray-100 text-gray-500';
+        if (Math.abs(diff) >= 0.001) {
+          const isGood = isGoodWhenDown ? diff < 0 : diff > 0;
+          diffClass = isGood ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700';
+        }
+        diffEl.className = `px-2 py-0.5 rounded-full text-[11px] font-bold ${diffClass}`;
+      }
     }
 
-    function stepMetric(key, dir) {
-      const m = METRICS.find(x => x.key === key);
-      let next = Number((currentValues[key] + dir * m.step).toFixed(m.decimals));
-      next = Math.max(m.min, Math.min(m.max, next));
-      currentValues[key] = next;
-      updateMetricDisplay(key);
-    }
-
-    function setupSwipe(m) {
-      const el = document.getElementById(`ruler-${m.key}`);
+    function attachSwipeGesture(card, metric) {
       let startX = 0;
+      let startY = 0;
       let startVal = 0;
-      let dragging = false;
+      let isHorizontalSwipe = null;
 
-      const onStart = (clientX) => {
-        dragging = true;
+      // 1ステップあたりのスワイプ距離(px)
+      const pxPerStep = metric.key === 'bmr' ? 14 : 18;
+
+      const onStart = (clientX, clientY) => {
         startX = clientX;
-        startVal = currentValues[m.key];
+        startY = clientY;
+        startVal = currentInputs[metric.key];
+        isHorizontalSwipe = null;
       };
-      const onMove = (clientX) => {
-        if (!dragging) return;
+
+      const onMove = (clientX, clientY, preventDefaultFn) => {
         const dx = clientX - startX;
-        const steps = Math.round(dx / 12);
-        let next = Number((startVal + steps * m.step).toFixed(m.decimals));
-        next = Math.max(m.min, Math.min(m.max, next));
-        if (next !== currentValues[m.key]) {
-          currentValues[m.key] = next;
-          updateMetricDisplay(m.key);
+        const dy = clientY - startY;
+
+        if (isHorizontalSwipe === null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+          isHorizontalSwipe = Math.abs(dx) > Math.abs(dy);
+        }
+
+        if (isHorizontalSwipe) {
+          if (preventDefaultFn) preventDefaultFn();
+          const steps = Math.round(dx / pxPerStep);
+          const nextVal = startVal + steps * metric.step;
+          updateSingleInputValue(metric, nextVal);
+          card.style.backgroundColor = '#ECFDF5';
         }
       };
-      const onEnd = () => { dragging = false; };
 
-      el.addEventListener('touchstart', e => onStart(e.touches[0].clientX), { passive: true });
-      el.addEventListener('touchmove', e => onMove(e.touches[0].clientX), { passive: true });
-      el.addEventListener('touchend', onEnd);
-      el.addEventListener('mousedown', e => onStart(e.clientX));
-      window.addEventListener('mousemove', e => onMove(e.clientX));
-      window.addEventListener('mouseup', onEnd);
+      const onEnd = () => {
+        isHorizontalSwipe = null;
+        card.style.backgroundColor = '';
+      };
+
+      card.addEventListener('touchstart', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
+        const t = e.touches[0];
+        onStart(t.clientX, t.clientY);
+      }, { passive: true });
+
+      card.addEventListener('touchmove', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
+        const t = e.touches[0];
+        onMove(t.clientX, t.clientY, () => e.preventDefault());
+      }, { passive: false });
+
+      card.addEventListener('touchend', onEnd);
+
+      // PCマウスドラッグ対応
+      let mouseDown = false;
+      card.addEventListener('mousedown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
+        mouseDown = true;
+        onStart(e.clientX, e.clientY);
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!mouseDown) return;
+        onMove(e.clientX, e.clientY);
+      });
+      window.addEventListener('mouseup', () => {
+        if (!mouseDown) return;
+        mouseDown = false;
+        onEnd();
+      });
     }
 
-    function saveRecord() {
-      const today = getTodayStr();
-      const entry = {
+    function saveTodayRecord() {
+      const today = getTodayString();
+      const newEntry = {
         date: today,
-        weight: currentValues.weight,
-        bodyFat: currentValues.bodyFat,
-        muscle: currentValues.muscle,
-        visceral: currentValues.visceral,
-        bmr: currentValues.bmr
+        weight: Number(currentInputs.weight.toFixed(1)),
+        bodyFat: Number(currentInputs.bodyFat.toFixed(1)),
+        muscle: Number(currentInputs.muscle.toFixed(1)),
+        visceral: Number(currentInputs.visceral.toFixed(1)),
+        bmr: Math.round(currentInputs.bmr)
       };
 
-      const idx = records.findIndex(r => r.date === today);
-      if (idx >= 0) {
-        records[idx] = entry;
+      const existingIdx = records.findIndex(r => r.date === today);
+      if (existingIdx >= 0) {
+        records[existingIdx] = newEntry;
       } else {
-        records.push(entry);
+        records.push(newEntry);
       }
-      records.sort((a, b) => a.date.localeCompare(b.date));
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-      initValues();
-      renderSliders();
-      showToast(`${today.replace(/-/g, '/')} の記録を保存しました`);
+
+      sortRecordsDesc();
+      saveRecordsToStorage();
+      updateHeaderStatus();
+      showToast(`${today} の記録を保存しました`);
     }
 
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      t.textContent = msg;
-      t.classList.remove('opacity-0');
-      setTimeout(() => t.classList.add('opacity-0'), 2200);
+    // ==================== TAB 2: グラフ（移動平均対応） ====================
+    function renderGraphControls() {
+      // 指標選択ピル
+      const metricContainer = document.getElementById('graph-metric-pills');
+      metricContainer.innerHTML = '';
+      METRICS.forEach(m => {
+        const isSelected = m.key === selectedMetricKey;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = m.pillLabel;
+        btn.className = isSelected
+          ? 'shrink-0 px-3.5 py-2 rounded-full text-xs font-bold bg-emerald-500 text-white shadow-xs transition-all'
+          : 'shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold bg-white text-gray-600 border border-gray-200/80 hover:bg-gray-50 transition-all';
+        btn.addEventListener('click', () => {
+          selectedMetricKey = m.key;
+          renderGraphControls();
+          updateChartAndSummary();
+        });
+        metricContainer.appendChild(btn);
+      });
+
+      // 移動平均モード選択ピル
+      const windowContainer = document.getElementById('graph-window-pills');
+      windowContainer.innerHTML = '';
+      WINDOW_MODES.forEach(w => {
+        const isSelected = w.days === selectedWindowDays;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = w.label;
+        btn.className = isSelected
+          ? 'py-2 px-1 rounded-xl text-xs font-bold bg-gray-900 text-white shadow-xs transition-all'
+          : 'py-2 px-1 rounded-xl text-xs font-semibold text-gray-500 hover:text-gray-800 transition-all';
+        btn.addEventListener('click', () => {
+          selectedWindowDays = w.days;
+          renderGraphControls();
+          updateChartAndSummary();
+        });
+        windowContainer.appendChild(btn);
+      });
     }
 
-    function switchTab(tab) {
-      ['record', 'graph', 'history'].forEach(t => {
-        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
-        const nav = document.getElementById(`nav-${t}`);
-        if (t === tab) {
-          nav.classList.remove('text-slate-400', 'font-medium');
-          nav.classList.add('text-emerald-600', 'font-bold');
+    /**
+     * カレンダー日数ベースのトレーリング移動平均を計算
+     * 各記録日 D について、[D - (windowDays - 1)日, D] の範囲にある記録の平均を算出
+     */
+    function buildSeriesData(metricKey, windowDays) {
+      // 古い順にソート
+      const ascRecords = [...records].sort((a, b) => a.date.localeCompare(b.date));
+      const oneDayMs = 24 * 60 * 60 * 1000;
+      const windowSpanMs = (windowDays - 1) * oneDayMs;
+
+      return ascRecords.map((rec, idx) => {
+        const targetMs = dateToMs(rec.date);
+        const startMs = targetMs - windowSpanMs;
+
+        // 対象期間内の記録を抽出
+        const inWindow = ascRecords.filter(r => {
+          const ms = dateToMs(r.date);
+          return ms >= startMs && ms <= targetMs;
+        });
+
+        const sum = inWindow.reduce((acc, item) => acc + item[metricKey], 0);
+        const avg = sum / inWindow.length;
+
+        return {
+          date: rec.date,
+          shortDate: rec.date.slice(5), // MM/DD
+          raw: rec[metricKey],
+          avg: avg,
+          sampleCount: inWindow.length
+        };
+      });
+    }
+
+    function updateChartAndSummary() {
+      const metric = METRICS.find(m => m.key === selectedMetricKey);
+      const windowMode = WINDOW_MODES.find(w => w.days === selectedWindowDays);
+      const series = buildSeriesData(selectedMetricKey, selectedWindowDays);
+
+      const emptyState = document.getElementById('chart-empty-state');
+      const rawToggleWrapper = document.getElementById('raw-overlay-toggle-wrapper');
+      const chartTitle = document.getElementById('chart-title');
+      const summaryLabel = document.getElementById('summary-label');
+      const summaryLatestEl = document.getElementById('summary-latest-value');
+      const summaryUnitEl = document.getElementById('summary-unit');
+      const summaryDiffBadge = document.getElementById('summary-diff-badge');
+      const summaryNote = document.getElementById('summary-note');
+
+      // 平均モードのときだけ「日別データも薄く表示」チェックボックスを表示
+      if (selectedWindowDays === 1) {
+        rawToggleWrapper.classList.add('hidden');
+        chartTitle.textContent = `${metric.label}の推移（日別）`;
+        summaryLabel.textContent = `最新の${metric.label}（日別）`;
+      } else {
+        rawToggleWrapper.classList.remove('hidden');
+        chartTitle.textContent = `${metric.label}の推移（${windowMode.label}）`;
+        summaryLabel.textContent = `最新の${windowMode.label}`;
+      }
+
+      summaryUnitEl.textContent = metric.unit;
+
+      if (series.length === 0) {
+        emptyState.classList.remove('hidden');
+        summaryLatestEl.textContent = '--';
+        summaryDiffBadge.textContent = '記録なし';
+        summaryDiffBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-gray-100 text-gray-500';
+        summaryNote.classList.add('hidden');
+        if (chartInstance) {
+          chartInstance.destroy();
+          chartInstance = null;
+        }
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      // 最新ポイントと最古ポイントの比較
+      const latestPoint = series[series.length - 1];
+      const firstPoint = series[0];
+      const latestVal = selectedWindowDays === 1 ? latestPoint.raw : latestPoint.avg;
+      const firstVal = selectedWindowDays === 1 ? firstPoint.raw : firstPoint.avg;
+      const totalDiff = latestVal - firstVal;
+
+      // 平均値は見やすく小数点以下+1桁（基礎代謝は整数）まで表示
+      const displayDecimals = metric.key === 'bmr' ? 0 : (selectedWindowDays === 1 ? metric.decimals : 1);
+      summaryLatestEl.textContent = latestVal.toFixed(displayDecimals);
+
+      if (series.length >= 2) {
+        const sign = totalDiff > 0 ? '+' : '';
+        const diffStr = `${sign}${totalDiff.toFixed(displayDecimals)}${metric.unit}`;
+        const isGoodWhenDown = ['weight', 'bodyFat', 'visceral'].includes(metric.key);
+        const isGood = Math.abs(totalDiff) < 0.01 ? null : (isGoodWhenDown ? totalDiff < 0 : totalDiff > 0);
+
+        summaryDiffBadge.textContent = `初回比 ${diffStr}`;
+        if (isGood === null) {
+          summaryDiffBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-gray-100 text-gray-600';
+        } else if (isGood) {
+          summaryDiffBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700';
         } else {
-          nav.classList.add('text-slate-400', 'font-medium');
-          nav.classList.remove('text-emerald-600', 'font-bold');
+          summaryDiffBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-700';
         }
-      });
-      if (tab === 'graph') renderGraph();
-      if (tab === 'history') renderHistory();
-    }
+      } else {
+        summaryDiffBadge.textContent = '1日目の記録';
+        summaryDiffBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-gray-100 text-gray-600';
+      }
 
-    function setRange(r) {
-      selectedRange = r;
-      [7, 30, 0].forEach(val => {
-        const btn = document.getElementById(`range-${val}`);
-        if (val === r) {
-          btn.className = 'px-2 py-1 rounded-md font-semibold bg-white text-slate-800 shadow-sm';
-        } else {
-          btn.className = 'px-2 py-1 rounded-md font-semibold text-slate-500';
+      // 記録日数が選択ウィンドウ未満の場合の補足案内
+      if (selectedWindowDays > 1 && latestPoint.sampleCount < selectedWindowDays) {
+        summaryNote.textContent = `※直近${selectedWindowDays}日間の記録数が${latestPoint.sampleCount}日分のため、現在は記録がある${latestPoint.sampleCount}日分の平均を表示しています。`;
+        summaryNote.classList.remove('hidden');
+      } else {
+        summaryNote.classList.add('hidden');
+      }
+
+      // Chart.js 描画
+      const ctx = document.getElementById('trend-chart').getContext('2d');
+      if (chartInstance) {
+        chartInstance.destroy();
+      }
+
+      const gradient = ctx.createLinearGradient(0, 0, 0, 260);
+      gradient.addColorStop(0, 'rgba(16, 185, 129, 0.25)');
+      gradient.addColorStop(1, 'rgba(16, 185, 129, 0.0)');
+
+      const labels = series.map(s => s.shortDate);
+      const mainData = series.map(s => Number((selectedWindowDays === 1 ? s.raw : s.avg).toFixed(displayDecimals)));
+      const rawData = series.map(s => s.raw);
+
+      const datasets = [
+        {
+          label: selectedWindowDays === 1 ? metric.label : `${windowMode.label}`,
+          data: mainData,
+          borderColor: '#10B981',
+          backgroundColor: gradient,
+          borderWidth: 3,
+          fill: true,
+          tension: 0.35,
+          pointRadius: series.length <= 15 ? 4 : 2.5,
+          pointHoverRadius: 6,
+          pointBackgroundColor: '#10B981',
+          pointBorderColor: '#FFFFFF',
+          pointBorderWidth: 2,
+          order: 1
         }
-      });
-      renderGraph();
-    }
+      ];
 
-    function renderGraph() {
-      const btnWrap = document.getElementById('metricButtons');
-      btnWrap.innerHTML = METRICS.map(m => `
-        <button onclick="selectedMetric='${m.key}'; renderGraph();" class="px-2.5 py-1 rounded-full text-xs font-bold transition ${selectedMetric === m.key ? 'text-white shadow-sm' : 'bg-slate-100 text-slate-600'}" style="${selectedMetric === m.key ? `background-color:${m.color}` : ''}">
-          ${m.label}
-        </button>
-      `).join('');
-
-      const m = METRICS.find(x => x.key === selectedMetric);
-      document.getElementById('graphTitle').textContent = `${m.label}の推移 (${m.unit})`;
-
-      const slice = selectedRange > 0 ? records.slice(-selectedRange) : records;
-      const canvas = document.getElementById('trendChart');
-      const dpr = window.devicePixelRatio || 1;
-      const rect = canvas.getBoundingClientRect();
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
-      const ctx = canvas.getContext('2d');
-      ctx.scale(dpr, dpr);
-      ctx.clearRect(0, 0, rect.width, rect.height);
-
-      const statsEl = document.getElementById('graphStats');
-      if (slice.length === 0) {
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '13px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('まだ記録データがありません', rect.width / 2, rect.height / 2);
-        statsEl.innerHTML = '';
-        return;
+      // 移動平均モードかつ「日別データも薄く表示」ONのとき、生データを背景線として重ねる
+      if (selectedWindowDays > 1 && showRawOverlay) {
+        datasets.push({
+          label: '日別（生データ）',
+          data: rawData,
+          borderColor: 'rgba(156, 163, 175, 0.55)',
+          backgroundColor: 'rgba(156, 163, 175, 0.4)',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          fill: false,
+          tension: 0.15,
+          pointRadius: 2.5,
+          pointHoverRadius: 4,
+          pointBackgroundColor: 'rgba(156, 163, 175, 0.7)',
+          pointBorderWidth: 0,
+          order: 2
+        });
       }
 
-      const vals = slice.map(r => Number(r[m.key]));
-      const minVal = Math.min(...vals);
-      const maxVal = Math.max(...vals);
-      const avgVal = vals.reduce((a, b) => a + b, 0) / vals.length;
-
-      statsEl.innerHTML = `
-        <div class="bg-slate-50 rounded-xl p-2"><div class="text-[10px] text-slate-400">最小</div><div class="text-sm font-bold text-slate-700">${formatVal(m, minVal)}</div></div>
-        <div class="bg-slate-50 rounded-xl p-2"><div class="text-[10px] text-slate-400">平均</div><div class="text-sm font-bold text-slate-700">${formatVal(m, avgVal)}</div></div>
-        <div class="bg-slate-50 rounded-xl p-2"><div class="text-[10px] text-slate-400">最大</div><div class="text-sm font-bold text-slate-700">${formatVal(m, maxVal)}</div></div>
-      `;
-
-      const pad = { top: 20, right: 16, bottom: 26, left: 38 };
-      const w = rect.width - pad.left - pad.right;
-      const h = rect.height - pad.top - pad.bottom;
-      const span = (maxVal - minVal) || (m.step * 4);
-      const yMin = minVal - span * 0.15;
-      const yMax = maxVal + span * 0.15;
-
-      // グリッド
-      ctx.strokeStyle = '#f1f5f9';
-      ctx.lineWidth = 1;
-      for (let i = 0; i <= 3; i++) {
-        const y = pad.top + (h / 3) * i;
-        ctx.beginPath();
-        ctx.moveTo(pad.left, y);
-        ctx.lineTo(pad.left + w, y);
-        ctx.stroke();
-
-        const labelVal = yMax - ((yMax - yMin) / 3) * i;
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '10px sans-serif';
-        ctx.textAlign = 'right';
-        ctx.fillText(formatVal(m, labelVal), pad.left - 6, y + 3);
-      }
-
-      const points = slice.map((r, i) => {
-        const x = slice.length === 1 ? pad.left + w / 2 : pad.left + (w / (slice.length - 1)) * i;
-        const y = pad.top + h - ((Number(r[m.key]) - yMin) / (yMax - yMin)) * h;
-        return { x, y, date: r.date.slice(5).replace('-', '/'), val: r[m.key] };
-      });
-
-      // 折れ線
-      ctx.strokeStyle = m.color;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      points.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
-      ctx.stroke();
-
-      // 点とラベル
-      points.forEach((p, i) => {
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = m.color;
-        ctx.lineWidth = 2.2;
-        ctx.stroke();
-
-        if (points.length <= 10 || i === 0 || i === points.length - 1 || i % Math.ceil(points.length / 5) === 0) {
-          ctx.fillStyle = '#64748b';
-          ctx.font = '10px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(p.date, p.x, rect.height - 6);
-        }
-      });
-    }
-
-    function renderHistory() {
-      const list = document.getElementById('historyList');
-      if (records.length === 0) {
-        list.innerHTML = '<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400 border border-slate-100">まだ記録がありません</div>';
-        return;
-      }
-      const rev = [...records].reverse();
-      list.innerHTML = rev.map(r => `
-        <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 flex items-center justify-between">
-          <div>
-            <div class="text-xs font-bold text-slate-500 mb-1">${r.date.replace(/-/g, '/')}</div>
-            <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-              <span>体重 <b class="text-slate-800">${Number(r.weight).toFixed(1)}</b>kg</span>
-              <span>体脂肪 <b class="text-slate-800">${Number(r.bodyFat).toFixed(1)}</b>%</span>
-              <span>筋肉 <b class="text-slate-800">${Number(r.muscle).toFixed(1)}</b>kg</span>
-              <span>内臓 <b class="text-slate-800">${Number(r.visceral).toFixed(1)}</b></span>
-              <span>代謝 <b class="text-slate-800">${Math.round(r.bmr)}</b>kcal</span>
-            </div>
-          </div>
-          <button onclick="deleteRecord('${r.date}')" class="text-xs text-rose-500 font-bold px-2.5 py-1.5 rounded-lg bg-rose-50 active:bg-rose-100 shrink-0 ml-2">
-            削除
-          </button>
-        </div>
-      `).join('');
-    }
-
-    function deleteRecord(date) {
-      if (!confirm(`${date.replace(/-/g, '/')} の記録を削除しますか？`)) return;
-      records = records.filter(r => r.date !== date);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-      initValues();
-      renderSliders();
-      renderHistory();
-      showToast('削除しました');
-    }
-
-    function exportCSV() {
-      if (records.length === 0) {
-        showToast('書き出すデータがありません');
-        return;
-      }
-      const header = 'date,weight,bodyFat,muscle,visceral,bmr\n';
-      const rows = records.map(r => `${r.date},${r.weight},${r.bodyFat},${r.muscle},${r.visceral},${r.bmr}`).join('\n');
-      const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `body_metrics_${getTodayStr()}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    function importCSV(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const lines = e.target.result.trim().split(/\r?\n/);
-        let count = 0;
-        for (let i = 1; i < lines.length; i++) {
-          const cols = lines[i].split(',');
-          if (cols.length >= 6 && cols[0]) {
-            const entry = {
-              date: cols[0].trim(),
-              weight: Number(cols[1]),
-              bodyFat: Number(cols[2]),
-              muscle: Number(cols[3]),
-              visceral: Number(cols[4]),
-              bmr: Number(cols[5])
-            };
-            const idx = records.findIndex(r => r.date === entry.date);
-            if (idx >= 0) records[idx] = entry;
-            else records.push(entry);
-            count++;
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'index',
+            intersect: false
+          },
+          plugins: {
+            legend: {
+              display: false
+            },
+            tooltip: {
+              backgroundColor: 'rgba(17, 24, 39, 0.92)',
+              padding: 10,
+              cornerRadius: 10,
+              titleFont: { size: 12, weight: 'bold' },
+              bodyFont: { size: 12 },
+              callbacks: {
+                title: (items) => {
+                  const idx = items[0].dataIndex;
+                  return series[idx].date;
+                },
+                label: (ctx) => {
+                  const val = ctx.parsed.y;
+                  return ` ${ctx.dataset.label}: ${val}${metric.unit}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                color: '#9CA3AF',
+                font: { size: 11 },
+                maxRotation: 0,
+                autoSkip: true,
+                maxTicksLimit: 7
+              }
+            },
+            y: {
+              border: { display: false },
+              grid: {
+                color: '#F3F4F6'
+              },
+              ticks: {
+                color: '#9CA3AF',
+                font: { size: 11 },
+                maxTicksLimit: 5
+              }
+            }
           }
         }
-        records.sort((a, b) => a.date.localeCompare(b.date));
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-        initValues();
-        renderSliders();
-        renderHistory();
-        showToast(`${count}件のデータを読み込みました`);
-      };
-      reader.readAsText(file);
-      event.target.value = '';
+      });
     }
 
-    loadRecords();
-    renderSliders();
+    // ==================== TAB 3: 履歴・管理 ====================
+    function renderHistoryList() {
+      const container = document.getElementById('history-list');
+      container.innerHTML = '';
+
+      if (records.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-8 text-center shadow-sm border border-gray-100">
+            <p class="text-sm font-semibold text-gray-500">保存された履歴はまだありません</p>
+          </div>
+        `;
+        return;
+      }
+
+      records.forEach(rec => {
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl px-4 py-3.5 shadow-sm border border-gray-100';
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-sm font-extrabold text-emerald-600 tracking-wide">${rec.date}</span>
+            <button type="button" data-delete-date="${rec.date}"
+              class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-500 text-xs font-bold transition-colors">
+              削除
+            </button>
+          </div>
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs sm:text-sm text-gray-500">
+            <span>体重 <strong class="text-gray-900 font-extrabold">${rec.weight.toFixed(1)}kg</strong></span>
+            <span>体脂肪 <strong class="text-gray-900 font-extrabold">${rec.bodyFat.toFixed(1)}%</strong></span>
+            <span>筋肉 <strong class="text-gray-900 font-extrabold">${rec.muscle.toFixed(1)}kg</strong></span>
+            <span>内臓 <strong class="text-gray-900 font-extrabold">${rec.visceral.toFixed(1)}</strong></span>
+          </div>
+          <div class="mt-1 text-xs sm:text-sm text-gray-500">
+            <span>代謝 <strong class="text-gray-900 font-extrabold">${Math.round(rec.bmr)}kcal</strong></span>
+          </div>
+        `;
+
+        container.appendChild(card);
+      });
+
+      container.querySelectorAll('button[data-delete-date]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const targetDate = btn.dataset.deleteDate;
+          const ok = await showConfirm('記録の削除', `${targetDate} の記録を削除しますか？`);
+          if (!ok) return;
+
+          records = records.filter(r => r.date !== targetDate);
+          saveRecordsToStorage();
+          updateHeaderStatus();
+          initInputValues();
+          renderMetricCards();
+          renderHistoryList();
+          showToast(`${targetDate} の記録を削除しました`);
+        });
+      });
+    }
+
+    // ==================== CSV書き出し・読み込み ====================
+    function exportCsv() {
+      if (records.length === 0) {
+        showToast('書き出す記録がありません');
+        return;
+      }
+
+      const header = '日付,体重(kg),体脂肪率(%),筋肉量(kg),内臓脂肪,基礎代謝(kcal)';
+      const rows = records.map(r =>
+        `${r.date},${r.weight.toFixed(1)},${r.bodyFat.toFixed(1)},${r.muscle.toFixed(1)},${r.visceral.toFixed(1)},${Math.round(r.bmr)}`
+      );
+      const csvContent = '\uFEFF' + [header, ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `body_composition_${getTodayString().replace(/\//g, '')}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast('CSVファイルを書き出しました');
+    }
+
+    function handleCsvImport(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const text = e.target.result.replace(/^\uFEFF/, '');
+          const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          const imported = [];
+
+          for (const line of lines) {
+            const cols = line.split(',').map(c => c.trim());
+            if (cols.length < 6) continue;
+            const date = normalizeDateString(cols[0]);
+            if (!date) continue; // ヘッダー行などはスキップ
+
+            const weight = parseFloat(cols[1]);
+            const bodyFat = parseFloat(cols[2]);
+            const muscle = parseFloat(cols[3]);
+            const visceral = parseFloat(cols[4]);
+            const bmr = parseFloat(cols[5]);
+
+            if ([weight, bodyFat, muscle, visceral, bmr].some(isNaN)) continue;
+
+            imported.push({ date, weight, bodyFat, muscle, visceral, bmr });
+          }
+
+          if (imported.length === 0) {
+            showToast('読み込めるデータが見つかりませんでした');
+            return;
+          }
+
+          const ok = await showConfirm(
+            'CSVデータの読み込み',
+            `${imported.length}件のデータを読み込みます。同じ日付の記録は上書きされます。よろしいですか？`,
+            '読み込む',
+            'bg-emerald-500 hover:bg-emerald-600'
+          );
+          if (!ok) return;
+
+          const map = new Map(records.map(r => [r.date, r]));
+          imported.forEach(item => map.set(item.date, item));
+          records = Array.from(map.values());
+
+          sortRecordsDesc();
+          saveRecordsToStorage();
+          updateHeaderStatus();
+          initInputValues();
+          renderMetricCards();
+          renderHistoryList();
+          showToast(`${imported.length}件の記録を読み込みました`);
+        } catch (err) {
+          showToast('CSVの読み込みに失敗しました');
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    // ==================== タブ切り替え ====================
+    function switchTab(tabName) {
+      activeTab = tabName;
+
+      document.getElementById('tab-record').classList.toggle('hidden', tabName !== 'record');
+      document.getElementById('tab-graph').classList.toggle('hidden', tabName !== 'graph');
+      document.getElementById('tab-history').classList.toggle('hidden', tabName !== 'history');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isCurrent = btn.dataset.tab === tabName;
+        btn.classList.toggle('text-emerald-600', isCurrent);
+        btn.classList.toggle('font-bold', isCurrent);
+        btn.classList.toggle('text-gray-400', !isCurrent);
+        btn.classList.toggle('font-medium', !isCurrent);
+      });
+
+      if (tabName === 'graph') {
+        renderGraphControls();
+        updateChartAndSummary();
+      } else if (tabName === 'history') {
+        renderHistoryList();
+      }
+    }
+
+    // ==================== 初期化 ====================
+    document.addEventListener('DOMContentLoaded', () => {
+      loadRecords();
+      updateHeaderStatus();
+      initInputValues();
+      renderMetricCards();
+
+      // 保存ボタン
+      document.getElementById('save-record-btn').addEventListener('click', saveTodayRecord);
+
+      // ナビゲーション
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // 日別オーバーレイチェックボックス
+      const overlayCheckbox = document.getElementById('show-raw-overlay');
+      overlayCheckbox.addEventListener('change', () => {
+        showRawOverlay = overlayCheckbox.checked;
+        updateChartAndSummary();
+      });
+
+      // CSVボタン
+      document.getElementById('export-csv-btn').addEventListener('click', exportCsv);
+      const csvInput = document.getElementById('csv-file-input');
+      document.getElementById('import-csv-btn').addEventListener('click', () => {
+        csvInput.value = '';
+        csvInput.click();
+      });
+      csvInput.addEventListener('change', (e) => {
+        handleCsvImport(e.target.files[0]);
+      });
+    });
   </script>
 </body>
 </html>
